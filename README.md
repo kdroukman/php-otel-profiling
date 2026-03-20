@@ -28,6 +28,25 @@ Refer to the documentation for the individual components on how to install them
 Auto-instrumentation requires the [ext-opentelemetry] PHP extension, and
 the installation of one or more packages from [src/Instrumentation](./src/Instrumentation)
 
+#### Profiling (Splunk-compatible)
+
+Profiling uses the `ext-excimer` sampling profiler and exports pprof payloads via OTLP Logs.
+
+1. Install the profiling package:
+```
+composer require open-telemetry/opentelemetry-auto-profiling
+```
+2. Ensure extensions are enabled:
+- `ext-opentelemetry`
+- `ext-excimer`
+3. Enable profiling and set the endpoint:
+```
+export OTEL_PHP_AUTOLOAD_ENABLED=true
+export SPLUNK_PROFILER_ENABLED=true
+export SPLUNK_PROFILER_LOGS_ENDPOINT=http://localhost:4318
+export SPLUNK_PROFILER_CALL_STACK_INTERVAL=1000
+```
+
 ### AWS
 
 - You can find examples on how to use the AWS classes in the [examples directory](/examples/aws/README.md).
