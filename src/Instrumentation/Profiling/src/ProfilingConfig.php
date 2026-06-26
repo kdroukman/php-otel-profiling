@@ -7,6 +7,9 @@ namespace OpenTelemetry\Contrib\Instrumentation\Profiling;
 final class ProfilingConfig
 {
     private const ENV_ENABLED = 'SPLUNK_PROFILER_ENABLED';
+    private const ENV_SNAPSHOT_ENABLED = 'SPLUNK_SNAPSHOT_PROFILER_ENABLED';
+    private const ENV_SNAPSHOT_SELECTION_PROBABILITY = 'SPLUNK_SNAPSHOT_SELECTION_PROBABILITY';
+    private const ENV_SNAPSHOT_SAMPLING_INTERVAL = 'SPLUNK_SNAPSHOT_SAMPLING_INTERVAL';
     private const ENV_LOGS_ENDPOINT = 'SPLUNK_PROFILER_LOGS_ENDPOINT';
     private const ENV_CALLSTACK_INTERVAL = 'SPLUNK_PROFILER_CALL_STACK_INTERVAL';
     private const ENV_OTLP_LOGS_ENDPOINT = 'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT';
@@ -14,11 +17,16 @@ final class ProfilingConfig
 
     private const DEFAULT_ENDPOINT = 'http://localhost:4318';
     private const DEFAULT_CALLSTACK_INTERVAL_MS = 1000;
+    private const DEFAULT_SNAPSHOT_SAMPLING_INTERVAL_MS = 10;
+    private const DEFAULT_SNAPSHOT_SELECTION_PROBABILITY = 0.01;
     private const DEFAULT_COLLECTION_DURATION_MS = 30000;
 
     public function __construct(
         public readonly bool $enabled,
+        public readonly bool $snapshotEnabled,
         public readonly int $callstackIntervalMs,
+        public readonly int $snapshotSamplingIntervalMs,
+        public readonly float $snapshotSelectionProbability,
         public readonly int $collectionDurationMs,
         public readonly string $endpoint,
         public readonly string $instrumentationSource,
@@ -27,13 +35,23 @@ final class ProfilingConfig
 
     public static function isEnabled(): bool
     {
-        return self::parseBool(getenv(self::ENV_ENABLED)) ?? false;
+        return (self::parseBool(getenv(self::ENV_ENABLED)) ?? false)
+            || (self::parseBool(getenv(self::ENV_SNAPSHOT_ENABLED)) ?? false);
     }
 
     public static function fromEnvironment(): self
     {
         $enabled = self::parseBool(getenv(self::ENV_ENABLED)) ?? false;
+        $snapshotEnabled = self::parseBool(getenv(self::ENV_SNAPSHOT_ENABLED)) ?? false;
         $interval = self::parseInt(getenv(self::ENV_CALLSTACK_INTERVAL), self::DEFAULT_CALLSTACK_INTERVAL_MS);
+        $snapshotInterval = self::parseInt(
+            getenv(self::ENV_SNAPSHOT_SAMPLING_INTERVAL),
+            self::DEFAULT_SNAPSHOT_SAMPLING_INTERVAL_MS
+        );
+        $snapshotProbability = self::parseFloat(
+            getenv(self::ENV_SNAPSHOT_SELECTION_PROBABILITY),
+            self::DEFAULT_SNAPSHOT_SELECTION_PROBABILITY
+        );
         $endpoint = self::resolveEndpoint(
             getenv(self::ENV_LOGS_ENDPOINT)
                 ?: getenv(self::ENV_OTLP_LOGS_ENDPOINT)
@@ -43,7 +61,10 @@ final class ProfilingConfig
 
         return new self(
             enabled: $enabled,
+            snapshotEnabled: $snapshotEnabled,
             callstackIntervalMs: $interval,
+            snapshotSamplingIntervalMs: $snapshotInterval,
+            snapshotSelectionProbability: $snapshotProbability,
             collectionDurationMs: self::DEFAULT_COLLECTION_DURATION_MS,
             endpoint: $endpoint,
             instrumentationSource: 'continuous',
@@ -77,6 +98,15 @@ final class ProfilingConfig
         $intValue = (int) $value;
 
         return $intValue > 0 ? $intValue : $default;
+    }
+
+    private static function parseFloat(false|string $value, float $default): float
+    {
+        if ($value === false || !is_numeric($value)) {
+            return $default;
+        }
+
+        return max(0.0, min(1.0, (float) $value));
     }
 
     private static function resolveEndpoint(string $endpoint): string

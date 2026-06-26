@@ -16,13 +16,11 @@ final class ProfilingLogExporter
 {
     private LoggerProvider $loggerProvider;
     private $logger;
-    private string $instrumentationSource;
 
     public function __construct(
         string $endpoint,
         string $instrumentationName,
         string $instrumentationVersion,
-        string $instrumentationSource,
     ) {
         $transport = (new OtlpHttpTransportFactory())->create($endpoint, 'application/x-protobuf');
         $exporter = new LogsExporter($transport);
@@ -32,17 +30,16 @@ final class ProfilingLogExporter
             new InstrumentationScopeFactory(Attributes::factory())
         );
         $this->logger = $this->loggerProvider->getLogger($instrumentationName, $instrumentationVersion);
-        $this->instrumentationSource = $instrumentationSource;
     }
 
-    public function exportCpuProfile(string $payloadBase64, int $frameCount): void
+    public function exportCpuProfile(string $payloadBase64, int $frameCount, string $instrumentationSource): void
     {
         $record = new LogRecord($payloadBase64);
         $record->setAttribute('profiling.data.format', 'pprof-gzip-base64');
         $record->setAttribute('profiling.data.type', 'cpu');
         $record->setAttribute('com.splunk.sourcetype', 'otel.profiling');
         $record->setAttribute('profiling.data.total.frame.count', $frameCount);
-        $record->setAttribute('profiling.instrumentation.source', $this->instrumentationSource);
+        $record->setAttribute('profiling.instrumentation.source', $instrumentationSource);
 
         $this->logger->emit($record);
     }

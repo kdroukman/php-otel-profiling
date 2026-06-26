@@ -9,9 +9,15 @@ use ExcimerLogEntry;
 
 final class PprofEncoder
 {
-    public static function encodeCpuProfile(ExcimerLog $log, int $samplingPeriodMs, int $startEpochMs): ?array
+    public static function encodeCpuProfile(
+        ExcimerLog $log,
+        int $samplingPeriodMs,
+        int $startEpochMs,
+        ?string $traceId = null,
+        ?string $spanId = null,
+    ): ?array
     {
-        $builder = new PprofBuilder($samplingPeriodMs, $startEpochMs);
+        $builder = new PprofBuilder($samplingPeriodMs, $startEpochMs, $traceId, $spanId);
 
         foreach ($log as $entry) {
             if (!$entry instanceof ExcimerLogEntry) {
@@ -50,12 +56,16 @@ final class PprofBuilder
     private int $sampleCount = 0;
     private int $samplingPeriodMs;
     private int $startEpochMs;
+    private ?string $traceId;
+    private ?string $spanId;
 
-    public function __construct(int $samplingPeriodMs, int $startEpochMs)
+    public function __construct(int $samplingPeriodMs, int $startEpochMs, ?string $traceId = null, ?string $spanId = null)
     {
         $this->strings = new PprofStringTable();
         $this->samplingPeriodMs = $samplingPeriodMs;
         $this->startEpochMs = $startEpochMs;
+        $this->traceId = $traceId;
+        $this->spanId = $spanId;
     }
 
     public function addSample(ExcimerLogEntry $entry): void
@@ -75,7 +85,22 @@ final class PprofBuilder
                 'key' => $this->strings->getIndex('source.event.period'),
                 'num' => $this->samplingPeriodMs,
             ],
+            [
+                'key' => $this->strings->getIndex('thread.id'),
+                'num' => getmypid() ?: 0,
+            ],
         ];
+
+        if ($this->traceId !== null && $this->spanId !== null) {
+            $labels[] = [
+                'key' => $this->strings->getIndex('trace_id'),
+                'str' => $this->strings->getIndex($this->traceId),
+            ];
+            $labels[] = [
+                'key' => $this->strings->getIndex('span_id'),
+                'str' => $this->strings->getIndex($this->spanId),
+            ];
+        }
 
         $locationIds = [];
         foreach ($frames as $frame) {
